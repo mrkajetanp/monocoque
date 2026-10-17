@@ -20,6 +20,7 @@ Cross Platform device manager for driving and flight simulators, for use with co
 - Support for custom arduino (or any serial) device, with a [custom lua format](https://spacefreak18.github.io/simapi/serial_custom) for sending data
 - Convincing shaker effects for noise tranducers for wheel slip, wheel lock, and abs, as well as engine rpm and gear shifts.
 - Support for many [wheels and pedals](https://spacefreak18.github.io/simapi/thirdpartydevices) including Clubsport Elite V3, [Logitech G29](https://spacefreak18.github.io/simapi/logitechg29), and Moza R5.
+- MOZA PHF (Pedal Haptic Feedback) kit support for pedal vibration effects (ABS, slip, lock, engine, gear). Requires direct USB connection, not through wheelbase.
 
 ## Adding More Devices
 - If a device isn't already supported, feel free to assist in the reverse engineering process by submitting a pcap or even better working code in a pull request!
