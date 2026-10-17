@@ -161,6 +161,11 @@ int strtodevsubsubtype(const char* device_subsubtype, DeviceSettings* ds)
         ds->dev_subsubtype = SIMDEVSUBTYPE_REVBURNERTACHOMETER;
         devfound = true;
     }
+    if (strcicmp(device_subsubtype, "MozaPHF") == 0)
+    {
+        ds->dev_subsubtype = SIMDEVSUBTYPE_MOZA_PHF;
+        devfound = true;
+    }
 
     if(devfound == false)
     {
@@ -679,6 +684,34 @@ int devsetup(const char* device_type, const char* device_subtype, const char* co
 
             slogt("set port baud rate to %i, ampfactor %f, fanpower %f", baud, ampfactor, fanpower);
 
+            /* MOZA PHF specific: pedal and slot */
+            ds->serialdevsettings.pedal = 2;  /* default: brake */
+            ds->serialdevsettings.slot = -1;  /* default: auto-select based on effect */
+
+            const char* pedal_str = NULL;
+            if (config_setting_lookup_string(device_settings, "pedal", &pedal_str))
+            {
+                if (strcicmp(pedal_str, "Throttle") == 0)
+                    ds->serialdevsettings.pedal = 1;
+                else if (strcicmp(pedal_str, "Brake") == 0)
+                    ds->serialdevsettings.pedal = 2;
+                else if (strcicmp(pedal_str, "Clutch") == 0)
+                    ds->serialdevsettings.pedal = 3;
+            }
+
+            int slot = -1;
+            if (config_setting_lookup_int(device_settings, "slot", &slot))
+            {
+                if (slot >= 0 && slot <= 8)
+                    ds->serialdevsettings.slot = (int8_t)slot;
+            }
+
+            /* Default baud to 115200 for MozaPHF when unset */
+            if (ds->dev_subsubtype == SIMDEVSUBTYPE_MOZA_PHF && baud == 9600)
+            {
+                ds->serialdevsettings.baud = 115200;
+                slogt("MozaPHF: defaulting baud to 115200");
+            }
         }
 
     }
@@ -853,7 +886,7 @@ int uiloadconfig(const char* config_file_str, int confignum, int configureddevic
         while (i<configureddevices)
         {
             error = MONOCOQUE_ERROR_NONE;
-            DeviceSettings settings;
+            DeviceSettings settings = {0};
 
             config_setting_t* config_device = config_setting_get_elem(config_devices, i);
             const char* device_type = NULL;
@@ -1362,15 +1395,29 @@ int save_device_config(config_t *cfg, const char* configfile, int confignum, int
 
         case SIMDEV_SERIAL:
         {
-            set_string(device_entry, "type", device_subtype_to_string(ds->dev_type + SerialDevicesOffset));
+            set_string(device_entry, "type", device_subtype_to_string(ds->dev_subtype));
 
             const SerialDeviceSettings *ss = &ds->serialdevsettings;
-            
+
             set_int(device_entry, "baud", ss->baud);
 
             set_float(device_entry, "ampfactor", ss->ampfactor);
 
             set_float(device_entry, "fanpower", ss->fanpower);
+
+            /* MozaPHF specific: write subtype, pedal and slot */
+            if (ds->dev_subsubtype == SIMDEVSUBTYPE_MOZA_PHF)
+            {
+                set_string(device_entry, "subtype", "MozaPHF");
+
+                const char *pedal_str = "Brake";
+                if (ss->pedal == 1) pedal_str = "Throttle";
+                else if (ss->pedal == 3) pedal_str = "Clutch";
+                set_string(device_entry, "pedal", pedal_str);
+
+                if (ss->slot >= 0 && ss->slot <= 8)
+                    set_int(device_entry, "slot", ss->slot);
+            }
 
             break;
         }

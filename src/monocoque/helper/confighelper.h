@@ -52,7 +52,8 @@ typedef enum
     SIMDEVSUBTYPE_LOGITECH_G29            = 8,
     SIMDEVSUBTYPE_MOZA_KS_PRO_WHEEL       = 9,
     SIMDEVSUBTYPE_SIMNETPEDALS            = 10,
-    SIMDEVSUBTYPE_REVBURNERTACHOMETER     = 11
+    SIMDEVSUBTYPE_REVBURNERTACHOMETER     = 11,
+    SIMDEVSUBTYPE_MOZA_PHF                = 12
 }
 DeviceSubSubType;
 
@@ -189,6 +190,9 @@ typedef struct
     float fanpower;
     // baud is the only serial thing
     uint32_t baud;
+    // MOZA PHF specific
+    uint8_t pedal;  // 1=throttle, 2=brake, 3=clutch
+    int8_t slot;    // 0-8, or -1 for default based on effect
 }
 SerialDeviceSettings;
 

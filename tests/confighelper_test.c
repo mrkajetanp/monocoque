@@ -31,6 +31,9 @@ int main(void)
     check("CammusC5", SIMDEVSUBTYPE_CAMMUSC5);
     check("CammusC12", SIMDEVSUBTYPE_CAMMUSC12);
     check("LogitechG29", SIMDEVSUBTYPE_LOGITECH_G29);
+    check("MozaPHF", SIMDEVSUBTYPE_MOZA_PHF);
+    check("mozaphf", SIMDEVSUBTYPE_MOZA_PHF);   // matching is case-insensitive
+    check("MOZAPHF", SIMDEVSUBTYPE_MOZA_PHF);   // same
     check("not-a-real-subtype", SIMDEVSUBTYPE_UNKNOWN);
     check("", SIMDEVSUBTYPE_UNKNOWN);
 

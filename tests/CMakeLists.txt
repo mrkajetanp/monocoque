@@ -48,3 +48,8 @@ add_executable(moza_phf_test moza_phf_test.c
                ${CMAKE_SOURCE_DIR}/src/monocoque/devices/serial/moza_phf_protocol.c)
 target_include_directories(moza_phf_test PRIVATE ${CMAKE_SOURCE_DIR})
 add_test(NAME moza_phf_test COMMAND moza_phf_test)
+
+# Same link set as confighelper_test, for the same reason.
+add_executable(moza_phf_config_test moza_phf_config_test.c)
+target_link_libraries(moza_phf_config_test helper config slog xml2 simulatorapi m ${PROC_LIBS})
+add_test(NAME moza_phf_config_test COMMAND moza_phf_config_test)
