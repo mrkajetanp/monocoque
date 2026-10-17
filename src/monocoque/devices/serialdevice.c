@@ -12,6 +12,7 @@
 #include "serial/moza.h"
 #include "serial/moza_new.h"
 #include "serial/moza_ks_pro_wheel.h"
+#include "serial/moza_phf.h"
 #include "../helper/parameters.h"
 #include "../simulatorapi/simapi/simapi/simdata.h"
 #include "../slog/slog.h"
@@ -252,6 +253,9 @@ int serialdev_init(SerialDevice* serialdevice, DeviceSettings* ds, SimInfo* simi
         case SERIALDEV__MOZA_KS_PRO_WHEEL:
             error = moza_ks_pro_wheel_init(serialdevice, ds->dev);
             break;
+        case SERIALDEV__MOZA_PHF:
+            error = moza_phf_init(serialdevice, ds->dev);
+            break;
         case ARDUINODEV__SIMLED__CUSTOM:
             serialdevice->m.device_specific_config_file = strdup(ds->specific_config_file);
             error = arduino_custom_init(serialdevice, ds->dev, serialdevice->m.device_specific_config_file, true);
@@ -288,6 +292,7 @@ static const vtable arduino_simled_custom_vtable = { &arduino_customled_updater,
 static const vtable arduino_simwind_vtable = { &arduino_simwind_update, &serialdev_free };
 static const vtable arduino_simhaptic_vtable = { &arduino_simhaptic_update, &serialdev_free };
 static const vtable serialwheel_vtable = { &serial_wheel_update, &serial_wheel_free };
+static const vtable moza_phf_vtable = { &moza_phf_update, &moza_phf_free };
 
 SerialDevice* new_serial_device(DeviceSettings* ds, MonocoqueSettings* ms, SimInfo* siminfo) {
 
@@ -344,20 +349,52 @@ SerialDevice* new_serial_device(DeviceSettings* ds, MonocoqueSettings* ms, SimIn
             {
                 error = MONOCOQUE_ERROR_UNSUPPORTED_SIM_FEATURE;
             }
-            this->devicetype = ARDUINODEV__HAPTIC;
-            this->m.vtable = &arduino_simhaptic_vtable;
-            this->u.simhapticdata.motor1 = 0;
-            this->u.simhapticdata.motor2 = 0;
-            this->u.simhapticdata.motor3 = 0;
-            this->u.simhapticdata.motor4 = 0;
-            this->u.simhapticdata.effect1 = 0;
-            this->u.simhapticdata.effect2 = 0;
-            this->u.simhapticdata.effect3 = 0;
-            this->u.simhapticdata.effect4 = 0;
-            this->hapticstate = 0;
-            this->ampfactor = ds->serialdevsettings.ampfactor;
-            this->fanpower = ds->serialdevsettings.fanpower;
-            slogi("Initializing arduino device for haptic effects.");
+
+            /* Check for MOZA PHF subtype */
+            if (ds->dev_subsubtype == SIMDEVSUBTYPE_MOZA_PHF)
+            {
+                /* Suspension effect not supported on PHF yet */
+                if (ds->hapticsettings.effect_type == EFFECT_SUSPENSION)
+                {
+                    slogw("MOZA PHF: Suspension effect not yet supported");
+                    error = MONOCOQUE_ERROR_UNSUPPORTED_SIM_FEATURE;
+                }
+
+                this->devicetype = SERIALDEV__MOZA_PHF;
+                this->m.vtable = &moza_phf_vtable;
+                this->ampfactor = ds->serialdevsettings.ampfactor;
+
+                /* Setup haptic effect first so moza_phf_setup can use it */
+                this->m.hapticeffect.threshold = ds->hapticsettings.threshold;
+                this->m.hapticeffect.effecttype = ds->hapticsettings.effect_type;
+                this->m.hapticeffect.tyre = ds->hapticsettings.tyre;
+                this->m.hapticeffect.basefrequency = ds->hapticsettings.frequency;
+                this->m.hapticeffect.frequencyMax = ds->hapticsettings.frequencyMax;
+                this->m.hapticeffect.baseamplitude = ds->hapticsettings.amplitude;
+                this->m.hapticeffect.amplitudeMax = ds->hapticsettings.amplitudeMax;
+                this->m.hapticeffect.modulationType = ds->hapticsettings.modulation;
+                this->m.hapticeffect.duration = ds->hapticsettings.duration;
+
+                moza_phf_setup(this, ds, &this->m.hapticeffect);
+                slogi("Initializing MOZA PHF device for haptic effects.");
+            }
+            else
+            {
+                this->devicetype = ARDUINODEV__HAPTIC;
+                this->m.vtable = &arduino_simhaptic_vtable;
+                this->u.simhapticdata.motor1 = 0;
+                this->u.simhapticdata.motor2 = 0;
+                this->u.simhapticdata.motor3 = 0;
+                this->u.simhapticdata.motor4 = 0;
+                this->u.simhapticdata.effect1 = 0;
+                this->u.simhapticdata.effect2 = 0;
+                this->u.simhapticdata.effect3 = 0;
+                this->u.simhapticdata.effect4 = 0;
+                this->hapticstate = 0;
+                this->ampfactor = ds->serialdevsettings.ampfactor;
+                this->fanpower = ds->serialdevsettings.fanpower;
+                slogi("Initializing arduino device for haptic effects.");
+            }
             break;
         case (SIMDEVTYPE_SERIALWHEEL):
             this->type = SERIALDEV_WHEEL;
@@ -384,6 +421,7 @@ SerialDevice* new_serial_device(DeviceSettings* ds, MonocoqueSettings* ms, SimIn
             }
     }
 
+    /* Setup haptic effect for Arduino haptic (PHF is handled above) */
     if(this->devicetype == ARDUINODEV__HAPTIC && error == 0)
     {
         this->m.hapticeffect.threshold = ds->hapticsettings.threshold;

@@ -74,6 +74,16 @@ typedef struct
         SimHapticData simhapticdata;
         ShiftLightsData shiftlightsdata;
         WheelDevice wheeldevice;
+        /* MOZA PHF specific state */
+        struct {
+            uint8_t pedal;        /* 1=throttle, 2=brake, 3=clutch */
+            uint8_t slot;         /* 0-8 */
+            uint8_t was_active;   /* effect was active last tick */
+            int last_gear;        /* for gear shift detection */
+            uint16_t base_freq;   /* resolved base frequency */
+            uint16_t max_freq;    /* resolved max frequency */
+            uint16_t duration_ms; /* per-frame duration, derived from fps */
+        } phf;
     } u;
 }
 SerialDevice;

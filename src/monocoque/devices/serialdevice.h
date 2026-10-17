@@ -14,7 +14,8 @@ typedef enum
     ARDUINODEV__SIMLED__CUSTOM        = 5,
     ARDUINODEV__CUSTOM                = 6,
     SERIALDEV__MOZA_NEW               = 7,
-    SERIALDEV__MOZA_KS_PRO_WHEEL      = 8
+    SERIALDEV__MOZA_KS_PRO_WHEEL      = 8,
+    SERIALDEV__MOZA_PHF               = 9
 }
 SerialDeviceType;
 
