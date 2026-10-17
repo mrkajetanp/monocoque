@@ -197,6 +197,28 @@ int monocoque_serial_read_block(uint8_t serialdevicenum, void* data, size_t size
     return result;
 }
 
+int monocoque_serial_drain(uint8_t serialdevicenum)
+{
+    monocoque_serial_device* dev = monocoque_get_serial_device(serialdevicenum);
+
+    if (dev->open == false || dev->busy == true)
+        return -1;
+
+    int waiting = sp_input_waiting(dev->port);
+    if (waiting <= 0)
+        return 0;
+
+    /* Drain by flushing the input buffer */
+    enum sp_return result = sp_flush(dev->port, SP_BUF_INPUT);
+    if (result == SP_OK)
+    {
+        slogt("Drained %d bytes from serial input", waiting);
+        return waiting;
+    }
+
+    return -1;
+}
+
 int monocoque_serial_open(SerialDevice* serialdevice, const char* portdev)
 {
     int serial_device_num = -1;

@@ -28,4 +28,13 @@ int monocoque_serial_read_block(uint8_t serialdevicenum, void* data, size_t size
 int monocoque_serial_open(SerialDevice* serialdevice, const char* port);
 int monocoque_serial_free(SerialDevice* serialdevice);
 
+/**
+ * Drain (discard) any pending input from a serial device.
+ * Non-blocking; does not affect other device types.
+ *
+ * @param serialdevicenum  Device ID from monocoque_serial_open
+ * @return                 Number of bytes drained, or -1 on error
+ */
+int monocoque_serial_drain(uint8_t serialdevicenum);
+
 #endif
