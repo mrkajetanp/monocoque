@@ -729,8 +729,11 @@ int devsetup(const char* device_type, const char* device_subtype, const char* co
                         slogi("Effect modulation found, set to FREQUENCY");
                     }
                 }
-                else if(strcicmp(temp, "AMPLIFY") == 0)
+                else if(strcicmp(temp, "AMPLIFY") == 0
+                        || strcicmp(temp, "AMPLITUDE") == 0)
                 {
+                    /* "Amplitude" is the old save_device_config spelling;
+                     * still accepted so saved configs keep loading. */
                     ds->hapticsettings.modulation = EFFECT_MODULATION_AMPLIFY;
                     slogi("Effect modulation found, set to AMPLIFY");
                 }
@@ -1261,7 +1264,8 @@ static const char *modulation_to_string(EffectModulationType modulation)
         case EFFECT_MODULATION_FREQUENCY:
             return "Frequency";
         case EFFECT_MODULATION_AMPLIFY:
-            return "Amplitude";
+            /* Must match what the parser accepts. */
+            return "Amplify";
         default:
             return "Unknown";
     }
