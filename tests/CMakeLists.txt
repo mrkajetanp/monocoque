@@ -42,3 +42,9 @@ add_driver_test(usb/cslelitev3 usb/cslelitev3.c)
 add_driver_test(usb/gtneo usb/wheels/gtneo.c)
 add_driver_test(sound/usb_generic_shaker_pulse sound/usb_generic_shaker_pulse.c)
 add_driver_test(serial/arduinoledlua luahelper.c)
+
+# MOZA PHF protocol test — pure C, no external deps beyond libc
+add_executable(moza_phf_test moza_phf_test.c
+               ${CMAKE_SOURCE_DIR}/src/monocoque/devices/serial/moza_phf_protocol.c)
+target_include_directories(moza_phf_test PRIVATE ${CMAKE_SOURCE_DIR})
+add_test(NAME moza_phf_test COMMAND moza_phf_test)

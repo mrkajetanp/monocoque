@@ -44,6 +44,8 @@ set(devices_source_files
   serial/moza_new.c
   serial/moza_ks_pro_wheel.h
   serial/moza_ks_pro_wheel.c
+  serial/moza_phf_protocol.h
+  serial/moza_phf_protocol.c
 )
 
 include_directories("." "usb" "sound" "serial")
