@@ -54,6 +54,9 @@
 /* Value ranges */
 #define MOZA_PHF_FREQ_MIN         10
 #define MOZA_PHF_FREQ_MAX         100
+/* Slot 8 reuses the frequency field as a 0-100 position, not a Hz value. */
+#define MOZA_PHF_POS_MIN          0
+#define MOZA_PHF_POS_MAX          100
 #define MOZA_PHF_DUR_MIN          1
 #define MOZA_PHF_DUR_MAX          60000
 #define MOZA_PHF_STRENGTH_MAX     65535
@@ -88,7 +91,9 @@ uint8_t moza_phf_checksum(const uint8_t *logical, size_t len);
  * @param pedal     Pedal number (1=throttle, 2=brake, 3=clutch)
  * @param slot      Effect slot (0-8)
  * @param dur_ms    Duration in milliseconds (clamped to 1-60000)
- * @param freq_hz   Frequency in Hz (or position 0-100 for slot 8)
+ * @param freq_hz   Frequency in Hz, clamped to 10-100. For slot 8
+ *                  (MOZA_PHF_SLOT_TEXTURE) this field is a suspension
+ *                  position instead and is clamped to 0-100.
  * @param strength  Strength 0-65535 (0x3333 = 20%)
  * @param out       Output buffer for wire bytes (must be >= MOZA_PHF_MAX_FRAME_SIZE)
  * @param outcap    Capacity of output buffer
@@ -143,5 +148,13 @@ uint16_t moza_phf_freq_hz(double hz);
  * @return         u16 value for the protocol (0-65535)
  */
 uint16_t moza_phf_strength(double level01);
+
+/**
+ * Encode a normalised level as a slot 8 suspension position.
+ *
+ * @param level01   Normalised level; values outside 0.0-1.0 are clamped
+ * @return          Position 0-100
+ */
+uint16_t moza_phf_position(double level01);
 
 #endif /* MOZA_PHF_PROTOCOL_H */

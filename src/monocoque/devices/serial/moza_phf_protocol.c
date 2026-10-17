@@ -115,7 +115,11 @@ size_t moza_phf_build_set(uint8_t pedal, uint8_t slot,
 
     /* Clamp inputs for enabled frames - dur_ms is uint32_t to allow proper clamping */
     uint16_t clamped_dur = clamp_u16(dur_ms, MOZA_PHF_DUR_MIN, MOZA_PHF_DUR_MAX);
-    uint16_t clamped_freq = clamp_freq(freq_hz);
+    /* Slot 8's position is 0-100; the 10 Hz floor would flatten the bottom
+     * tenth of the travel onto 10. */
+    uint16_t clamped_freq = (slot == MOZA_PHF_SLOT_TEXTURE)
+                          ? clamp_u16(freq_hz, MOZA_PHF_POS_MIN, MOZA_PHF_POS_MAX)
+                          : clamp_freq(freq_hz);
     /* Strength is already 0-65535, no clamping needed but cap at max */
     if (strength > MOZA_PHF_STRENGTH_MAX)
         strength = MOZA_PHF_STRENGTH_MAX;
@@ -171,6 +175,14 @@ uint16_t moza_phf_freq_hz(double hz)
     if (hz < MOZA_PHF_FREQ_MIN) return MOZA_PHF_FREQ_MIN;
     if (hz > MOZA_PHF_FREQ_MAX) return MOZA_PHF_FREQ_MAX;
     return (uint16_t)(hz + 0.5);  /* round instead of truncate */
+}
+
+uint16_t moza_phf_position(double level01)
+{
+    if (level01 <= 0.0) return MOZA_PHF_POS_MIN;
+    if (level01 >= 1.0) return MOZA_PHF_POS_MAX;
+
+    return (uint16_t)(level01 * (double)MOZA_PHF_POS_MAX + 0.5);
 }
 
 uint16_t moza_phf_strength(double level01)

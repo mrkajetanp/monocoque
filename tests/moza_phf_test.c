@@ -436,6 +436,99 @@ static void test_checksum_null(void)
     }
 }
 
+/* Slot 8's frequency field is a 0-100 position, so the 10-100 Hz clamp that
+ * applies to every other slot must not apply here. */
+
+static void test_texture_position_below_freq_floor(void)
+{
+    uint8_t out[MOZA_PHF_MAX_FRAME_SIZE];
+    size_t len = moza_phf_build_set(MOZA_PHF_PEDAL_BRAKE, MOZA_PHF_SLOT_TEXTURE,
+                                    100, 3 /* position 3, below the 10Hz floor */,
+                                    0x3333, out, sizeof(out));
+    tests_run++;
+    /* position lands in the frequency field: bytes 11 (high) and 12 (low) */
+    if (len >= 13 && out[11] == 0x00 && out[12] == 0x03)
+    {
+        printf("PASS: Slot 8 position 3 is not clamped to 10\n");
+        tests_passed++;
+    }
+    else
+    {
+        printf("FAIL: Slot 8 position 3 - expected freq field 00 03, got %02x %02x\n",
+               len >= 12 ? out[11] : 0, len >= 13 ? out[12] : 0);
+    }
+}
+
+static void test_texture_position_zero_preserved(void)
+{
+    uint8_t out[MOZA_PHF_MAX_FRAME_SIZE];
+    size_t len = moza_phf_build_set(MOZA_PHF_PEDAL_BRAKE, MOZA_PHF_SLOT_TEXTURE,
+                                    100, 0, 0x3333, out, sizeof(out));
+    tests_run++;
+    if (len >= 13 && out[11] == 0x00 && out[12] == 0x00)
+    {
+        printf("PASS: Slot 8 position 0 stays 0\n");
+        tests_passed++;
+    }
+    else
+    {
+        printf("FAIL: Slot 8 position 0 - expected freq field 00 00, got %02x %02x\n",
+               len >= 12 ? out[11] : 0, len >= 13 ? out[12] : 0);
+    }
+}
+
+static void test_texture_position_clamped_high(void)
+{
+    uint8_t out[MOZA_PHF_MAX_FRAME_SIZE];
+    size_t len = moza_phf_build_set(MOZA_PHF_PEDAL_BRAKE, MOZA_PHF_SLOT_TEXTURE,
+                                    100, 250, 0x3333, out, sizeof(out));
+    tests_run++;
+    if (len >= 13 && out[11] == 0x00 && out[12] == 0x64)  /* 100 */
+    {
+        printf("PASS: Slot 8 position 250 clamps to 100\n");
+        tests_passed++;
+    }
+    else
+    {
+        printf("FAIL: Slot 8 position 250 - expected freq field 00 64, got %02x %02x\n",
+               len >= 12 ? out[11] : 0, len >= 13 ? out[12] : 0);
+    }
+}
+
+static void test_other_slots_still_clamp_freq(void)
+{
+    /* Regression guard: the slot 8 carve-out must not leak into other slots. */
+    uint8_t out[MOZA_PHF_MAX_FRAME_SIZE];
+    size_t len = moza_phf_build_set(MOZA_PHF_PEDAL_BRAKE, MOZA_PHF_SLOT_ABS,
+                                    100, 3, 0x3333, out, sizeof(out));
+    tests_run++;
+    if (len >= 13 && out[11] == 0x00 && out[12] == 0x0a)  /* clamped up to 10 */
+    {
+        printf("PASS: Slot 1 freq 3 still clamps to 10\n");
+        tests_passed++;
+    }
+    else
+    {
+        printf("FAIL: Slot 1 freq 3 - expected freq field 00 0a, got %02x %02x\n",
+               len >= 12 ? out[11] : 0, len >= 13 ? out[12] : 0);
+    }
+}
+
+static void test_position_encoder(void)
+{
+    struct { double in; uint16_t want; const char* label; } cases[] = {
+        { -0.5, 0,   "position -0.5 -> 0" },
+        {  0.0, 0,   "position 0.0 -> 0" },
+        {  0.5, 50,  "position 0.5 -> 50" },
+        {  1.0, 100, "position 1.0 -> 100" },
+        {  1.7, 100, "position 1.7 -> 100" },
+    };
+    for (size_t i = 0; i < sizeof(cases)/sizeof(cases[0]); i++)
+    {
+        check_value(cases[i].label, cases[i].want, moza_phf_position(cases[i].in));
+    }
+}
+
 int main(void)
 {
     printf("=== MOZA PHF Protocol Tests ===\n\n");
@@ -464,6 +557,14 @@ int main(void)
     test_clamp_freq_high();
     test_clamp_strength_high();
     test_clamp_duration_high();
+
+    /* Slot 8 road-texture position semantics */
+    printf("\n-- Slot 8 Road Texture --\n");
+    test_texture_position_below_freq_floor();
+    test_texture_position_zero_preserved();
+    test_texture_position_clamped_high();
+    test_other_slots_still_clamp_freq();
+    test_position_encoder();
 
     /* Conversion tests */
     printf("\n-- Conversion Tests --\n");

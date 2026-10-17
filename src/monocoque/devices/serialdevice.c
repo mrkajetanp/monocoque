@@ -353,13 +353,6 @@ SerialDevice* new_serial_device(DeviceSettings* ds, MonocoqueSettings* ms, SimIn
             /* Check for MOZA PHF subtype */
             if (ds->dev_subsubtype == SIMDEVSUBTYPE_MOZA_PHF)
             {
-                /* Suspension effect not supported on PHF yet */
-                if (ds->hapticsettings.effect_type == EFFECT_SUSPENSION)
-                {
-                    slogw("MOZA PHF: Suspension effect not yet supported");
-                    error = MONOCOQUE_ERROR_UNSUPPORTED_SIM_FEATURE;
-                }
-
                 this->devicetype = SERIALDEV__MOZA_PHF;
                 this->m.vtable = &moza_phf_vtable;
                 this->ampfactor = ds->serialdevsettings.ampfactor;

@@ -82,6 +82,20 @@ static const char* CONFIG_TEXT =
 "            effect       = \"ABS\";\n"
 "            pedal        = \"Clutch\";\n"
 "            fps          = 60;\n"
+"        },\n"
+"        {\n"
+"            device       = \"Serial\";\n"
+"            type         = \"Haptic\";\n"
+"            subtype      = \"MozaPHF\";\n"
+"            devpath      = \"/dev/null\";\n"
+"            effect       = \"Suspension\";\n"
+"            tyre         = \"Fronts\";\n"
+"            pedal        = \"Brake\";\n"
+"            threshold    = 0.02;\n"
+"            amplitude    = 25;\n"
+"            amplitudeMax = 60;\n"
+"            modulation   = \"amplify\";\n"
+"            fps          = 60;\n"
 "        }\n"
 "        );\n"
 "    }\n"
@@ -101,8 +115,8 @@ static int write_file(const char* path, const char* text)
 static void verify_entries(const char* label, DeviceSettings* ds, int n)
 {
     printf("-- %s --\n", label);
-    check_int("device count", 3, n);
-    if (n < 3)
+    check_int("device count", 4, n);
+    if (n < 4)
         return;
 
     /* entry 0: defaults */
@@ -142,6 +156,16 @@ static void verify_entries(const char* label, DeviceSettings* ds, int n)
                ds[0].dev != NULL && strcmp(ds[0].dev, "/dev/null") == 0);
     check_true("ds[1].dev carries the same shared port path",
                ds[1].dev != NULL && strcmp(ds[1].dev, "/dev/null") == 0);
+
+    /* Suspension was once rejected at construction; guard against that. */
+    check_int("ds[3].dev_subsubtype (MozaPHF)",
+              SIMDEVSUBTYPE_MOZA_PHF, ds[3].dev_subsubtype);
+    check_int("ds[3].effect_type (Suspension)", EFFECT_SUSPENSION,
+              ds[3].hapticsettings.effect_type);
+    check_int("ds[3].pedal = Brake(2)", 2, ds[3].serialdevsettings.pedal);
+    check_int("ds[3].modulation (amplify)", EFFECT_MODULATION_AMPLIFY,
+              ds[3].hapticsettings.modulation);
+    check_int("ds[3].amplitudeMax = 60", 60, ds[3].hapticsettings.amplitudeMax);
 }
 
 int main(void)
@@ -168,7 +192,7 @@ int main(void)
     /* ---- 1. parse ---- */
     int devices = 0;
     configcheck(in_path, 0, &devices);
-    check_int("configcheck device count", 3, devices);
+    check_int("configcheck device count", 4, devices);
 
     MonocoqueSettings ms = {0};
     DeviceSettings ds[8] = {0};
@@ -189,7 +213,7 @@ int main(void)
     check_true("open_monocoque_config on the scratch copy", cfg != NULL);
     if (cfg != NULL)
     {
-        for (int i = 0; i < n && i < 3; i++)
+        for (int i = 0; i < n && i < 4; i++)
         {
             save_device_config(cfg, out_path, 0, i, &ds[i]);
         }
@@ -199,7 +223,7 @@ int main(void)
         /* ---- 3. re-parse what was written ---- */
         int devices2 = 0;
         configcheck(out_path, 0, &devices2);
-        check_int("device count after save", 3, devices2);
+        check_int("device count after save", 4, devices2);
 
         MonocoqueSettings ms2 = {0};
         DeviceSettings ds2[8] = {0};

@@ -33,6 +33,10 @@
 #define DEFAULT_FREQ_ENGINE    20
 #define DEFAULT_FREQ_ENGINE_MAX 80
 
+/* Suspension velocity (m/s) that maps to position 100. A guess, not a
+ * measurement -- needs tuning on hardware. Scaled by ampfactor. */
+#define TEXTURE_FULL_SCALE_MPS  0.5
+
 /* Map effect type to default slot */
 static uint8_t effect_to_slot(VibrationEffectType effect)
 {
@@ -43,6 +47,7 @@ static uint8_t effect_to_slot(VibrationEffectType effect)
         case EFFECT_TYRESLIP:  return MOZA_PHF_SLOT_SLIP;
         case EFFECT_ENGINERPM: return MOZA_PHF_SLOT_ENGINE;
         case EFFECT_GEARSHIFT: return MOZA_PHF_SLOT_GEAR;
+        case EFFECT_SUSPENSION: return MOZA_PHF_SLOT_TEXTURE;
         default:               return MOZA_PHF_SLOT_TC;
     }
 }
@@ -71,12 +76,74 @@ static void setup_defaults(SerialDevice *sd, HapticEffect *he)
                 if (he->modulationType == EFFECT_MODULATION_NONE)
                     he->modulationType = EFFECT_MODULATION_FREQUENCY;
                 break;
+            case EFFECT_SUSPENSION:
+                /* No frequency to modulate on slot 8, so refuse it loudly
+                 * rather than doing nothing. */
+                if (he->modulationType == EFFECT_MODULATION_FREQUENCY)
+                {
+                    slogw("MOZA PHF: modulation \"frequency\" is meaningless for "
+                          "Suspension (slot 8 streams a position, not a frequency); "
+                          "falling back to none. Use \"amplify\" to scale strength "
+                          "with surface roughness.");
+                    he->modulationType = EFFECT_MODULATION_NONE;
+                }
+                break;
             default: base = 50; break;
         }
     }
 
     sd->u.phf.base_freq = base;
     sd->u.phf.max_freq = (max > base) ? max : base;
+}
+
+static double suspension_velocity(SimData *simdata, int tyre)
+{
+    double sum = 0.0;
+    int n = 0;
+
+    if (tyre == FRONTLEFT  || tyre == FRONTS || tyre == ALLFOUR) { sum += simdata->suspvelocity[0]; n++; }
+    if (tyre == FRONTRIGHT || tyre == FRONTS || tyre == ALLFOUR) { sum += simdata->suspvelocity[1]; n++; }
+    if (tyre == REARLEFT   || tyre == REARS  || tyre == ALLFOUR) { sum += simdata->suspvelocity[2]; n++; }
+    if (tyre == REARRIGHT  || tyre == REARS  || tyre == ALLFOUR) { sum += simdata->suspvelocity[3]; n++; }
+
+    if (n == 0)
+        return 0.0;
+
+    return sum / (double)n;
+}
+
+/* 0.0-1.0 road roughness; 0 below `threshold` so a flat road stays quiet. */
+static double texture_level(SerialDevice *sd, HapticEffect *he, SimData *simdata)
+{
+    double vel = suspension_velocity(simdata, he->tyre);
+
+    if (vel <= he->threshold)
+        return 0.0;
+
+    double scale = TEXTURE_FULL_SCALE_MPS;
+    if (sd->ampfactor > 0.0)
+        scale /= sd->ampfactor;
+
+    double x = (vel - he->threshold) / scale;
+    if (x > 1.0) x = 1.0;
+    if (x < 0.0) x = 0.0;
+
+    return x;
+}
+
+/* Not compute_output(): that would re-apply ampfactor, which texture_level()
+ * has already folded into its scale. */
+static uint16_t texture_strength(HapticEffect *he, double x)
+{
+    double pct = (double)he->baseamplitude / 100.0;
+
+    if (he->modulationType == EFFECT_MODULATION_AMPLIFY)
+    {
+        pct = ((double)he->baseamplitude +
+               ((double)he->amplitudeMax - (double)he->baseamplitude) * x) / 100.0;
+    }
+
+    return moza_phf_strength(pct);
 }
 
 /* Compute frequency and strength from play value and modulation settings */
@@ -214,9 +281,18 @@ int moza_phf_update(SimDevice *this, SimData *simdata)
         }
 
         case EFFECT_SUSPENSION:
-            /* Suspension (slot 8) requires a position stream, not implemented yet */
-            slogw("MOZA PHF: Suspension effect not yet supported");
-            return 0;
+        {
+            /* Slot 8's frequency field is a 0-100 position, and the box
+             * needs it to keep changing to produce anything. */
+            double x = texture_level(sd, he, simdata);
+            if (x > 0.0)
+            {
+                strength = texture_strength(he, x);
+                freq = moza_phf_position(x);
+                active = 1;
+            }
+            break;
+        }
 
         default:
             return 0;
@@ -231,8 +307,18 @@ int moza_phf_update(SimDevice *this, SimData *simdata)
         if (len > 0)
         {
             monocoque_serial_write(sd->id, frame, len, MOZA_PHF_TIMEOUT);
-            slogt("MOZA PHF: Active pedal=%d slot=%d freq=%u str=%u",
-                  sd->u.phf.pedal, sd->u.phf.slot, freq, strength);
+            if (he->effecttype == EFFECT_SUSPENSION)
+            {
+                /* suspvel is the number to tune TEXTURE_FULL_SCALE_MPS against. */
+                slogt("MOZA PHF: Active pedal=%d slot=%d pos=%u str=%u suspvel=%.4f m/s",
+                      sd->u.phf.pedal, sd->u.phf.slot, freq, strength,
+                      suspension_velocity(simdata, he->tyre));
+            }
+            else
+            {
+                slogt("MOZA PHF: Active pedal=%d slot=%d freq=%u str=%u",
+                      sd->u.phf.pedal, sd->u.phf.slot, freq, strength);
+            }
         }
         sd->u.phf.was_active = 1;
     }
