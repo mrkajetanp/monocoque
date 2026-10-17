@@ -673,6 +673,9 @@ int devsetup(const char* device_type, const char* device_subtype, const char* co
 
     }
 
+    /* Matches the GUI's criterion in mgui/addeditaction.c. */
+    ds->has_led_effects = (ds->dev_subtype == SIMDEVTYPE_SIMLED);
+
     ds->has_haptic_effects = false;
     if (ds->dev_subtype == SIMDEVTYPE_USBHAPTIC || ds->dev_subtype == SIMDEVTYPE_USBWHEEL || ds->dev_type == SIMDEV_SOUND || ds->dev_subtype == SIMDEVTYPE_SERIALHAPTIC)
     {
