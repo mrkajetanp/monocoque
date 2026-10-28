@@ -93,5 +93,6 @@ struct _add_device_t
     App* apppointer;
     int confignum;
     int devicenum;
+    enum device_action dev_action;
     Window *parent;
 };

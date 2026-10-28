@@ -49,8 +49,23 @@ static void i_OnTestClose(App *app, Event *e)
 
 static void update_device_data_from_controls(AddDeviceData* data)
 {
-    data->ds->dev_type = combo_get_selected(data->combo_select_device_class);
-    data->ds->dev_subtype = combo_get_selected(data->combo_select_device_subtype);
+    /* When editing, the class and subtype combos are locked and hold only
+     * the device's own entry, so their indexes don't map to the enums. */
+    if(data->dev_action == DEVICE_ACTION_ADD)
+    {
+        data->ds->dev_type = combo_get_selected(data->combo_select_device_class);
+        data->ds->dev_subtype = combo_get_selected(data->combo_select_device_subtype);
+        if(data->ds->dev_type == SIMDEV_SERIAL)
+        {
+            data->ds->dev_subtype = combo_get_selected(data->combo_select_device_subtype) + SerialDevicesOffset;
+        }
+        if(data->ds->dev_type == SIMDEV_USB)
+        {
+            data->ds->dev_subtype = combo_get_selected(data->combo_select_device_subtype) + USBDevicesOffset;
+        }
+    }
+    /* With no element selected this returns the typed text, which editing
+     * fills with the current path. */
     uint32_t device_selected = combo_get_selected(data->combo_select_device);
     const char *selected_dev = combo_get_text(data->combo_select_device, device_selected);
     char *replacement = selected_dev != NULL ? strdup(selected_dev) : NULL;
@@ -58,14 +73,6 @@ static void update_device_data_from_controls(AddDeviceData* data)
     {
         free(data->ds->dev);
         data->ds->dev = replacement;
-    }
-    if(data->ds->dev_type == SIMDEV_SERIAL)
-    {
-        data->ds->dev_subtype = combo_get_selected(data->combo_select_device_subtype) + SerialDevicesOffset;
-    }
-    if(data->ds->dev_type == SIMDEV_USB)
-    {
-        data->ds->dev_subtype = combo_get_selected(data->combo_select_device_subtype) + USBDevicesOffset;
     }
     data->ds->hapticsettings.tyre = combo_get_selected(data->combo_select_tyre);
     data->ds->hapticsettings.effect_type = combo_get_selected(data->combo_select_effect);
@@ -574,9 +581,9 @@ static Layout *i_modal_layout(AddDeviceData *data, App* app, MonocoqueSettings* 
         return subwindow->main_outer_layout;
     }
 
-    char str0[255];
-    sprintf(str0, "%s", data->ds->dev);
-    combo_add_elem(subwindow->combo_select_device, str0, NULL);
+    const char_t *current_dev = data->ds->dev != NULL ? data->ds->dev : "";
+    combo_add_elem(subwindow->combo_select_device, current_dev, NULL);
+    combo_text(subwindow->combo_select_device, current_dev);
     
 
     subwindow->cell_top_selection_layout = layout_cell(subwindow->main_outer_layout, 0, 0);
@@ -626,6 +633,7 @@ Panel *adddevice_window(Window *parent, App* app, MonocoqueSettings* ms, enum de
 
     data->devicenum = devicenum;
     data->confignum = confignum;
+    data->dev_action = dev_action;
     data->ds = device_settings_new();
     data->ms = ms;
     data->apppointer = app;
