@@ -378,19 +378,17 @@ static void populateUSBSubTypesCombo(Combo* combo)
     combo_add_elem(combo, "Wheel", NULL);
 }
 
-static void i_OnDeviceSubtypeSelect(AddDeviceData *data, Event *e)
+/* Show the LED or effect settings that the selected subtype uses. */
+static void show_subtype_settings(AddDeviceData *data)
 {
-    const EvButton *p = event_params(e, EvButton);
     cell_visible(data->cell_led_device_layout, false);
     cell_visible(data->cell_haptic_effect_layout, false);
     data->ds->has_led_effects = false;
     data->ds->has_haptic_effects = false;
 
-    uint32_t class_selected = combo_get_selected(data->combo_select_device_class);
-    const char_t *device_class = combo_get_text(data->combo_select_device_class, class_selected);
     uint32_t selected = combo_get_selected(data->combo_select_device_subtype);
     const char_t *text = combo_get_text(data->combo_select_device_subtype, selected);
-    
+
     if (text != NULL && strcicmp(text, "SIMLED") == 0)
     {
         cell_visible(data->cell_led_device_layout, true);
@@ -401,6 +399,18 @@ static void i_OnDeviceSubtypeSelect(AddDeviceData *data, Event *e)
         cell_visible(data->cell_haptic_effect_layout, true);
         data->ds->has_haptic_effects = true;
     }
+}
+
+static void i_OnDeviceSubtypeSelect(AddDeviceData *data, Event *e)
+{
+    unref(e);
+    show_subtype_settings(data);
+
+    uint32_t class_selected = combo_get_selected(data->combo_select_device_class);
+    const char_t *device_class = combo_get_text(data->combo_select_device_class, class_selected);
+    uint32_t selected = combo_get_selected(data->combo_select_device_subtype);
+    const char_t *text = combo_get_text(data->combo_select_device_subtype, selected);
+
     if(device_class != NULL && strcicmp(device_class, "USB") == 0)
     {
         combo_clear(data->combo_select_device);
@@ -441,18 +451,12 @@ static void i_OnDeviceClassSelect(AddDeviceData *data, Event *e)
         add_serial_devices_to_combo(data->combo_select_device);
         populateSerialSubTypesCombo(data->combo_select_device_subtype);
         panel_visible_layout(data->device_specific_panel, 1);
-        // since SIMLED will be selected we will show led settings
-        cell_visible(data->cell_led_device_layout, true);
-        data->ds->has_led_effects = true;
     }
     if (text != NULL && strcicmp(text, "SOUND") == 0)
     {
         add_sound_devices_to_combo(data->combo_select_device);
         combo_add_elem(data->combo_select_device_subtype, "Haptic", NULL);
         panel_visible_layout(data->device_specific_panel, 2);
-        // since HAPTIC will be selected we will show haptic settings
-        cell_visible(data->cell_haptic_effect_layout, true);
-        data->ds->has_haptic_effects = true;
     }
     if (text != NULL && strcicmp(text, "USB") == 0)
     {
@@ -462,6 +466,7 @@ static void i_OnDeviceClassSelect(AddDeviceData *data, Event *e)
     }
     combo_selected(data->combo_select_device, 0);
     combo_selected(data->combo_select_device_subtype, 0);
+    show_subtype_settings(data);
     panel_update(data->device_specific_panel);
     panel_update(data->panel);
 }
@@ -604,7 +609,6 @@ static Layout *i_modal_layout(AddDeviceData *data, App* app, MonocoqueSettings* 
         combo_add_elem(data->combo_select_device_subtype, "Haptic", NULL);
         combo_selected(subwindow->combo_select_device_subtype, data->ds->dev_subtype);
         panel_visible_layout(data->device_specific_panel, 2);
-        cell_visible(data->cell_haptic_effect_layout, true);
     }
     if(data->ds->dev_type == SIMDEV_USB)
     {
@@ -618,6 +622,7 @@ static Layout *i_modal_layout(AddDeviceData *data, App* app, MonocoqueSettings* 
     if(data->ds->dev_subtype == SIMDEVTYPE_SIMLED) {
         cell_visible(data->cell_led_device_layout, true);
     }
+    cell_visible(data->cell_haptic_effect_layout, data->ds->has_haptic_effects);
     
     combo_selected(subwindow->combo_select_device_class, 0);
     return subwindow->main_outer_layout;
