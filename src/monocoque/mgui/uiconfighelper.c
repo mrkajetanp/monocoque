@@ -22,6 +22,33 @@ typedef struct pa_devicelist {
 	char description[256];
 } pa_devicelist_t;
 
+/* Ports renumber across replugs and reboots, so offer the stable
+ * /dev/serial/by-id name when the port has one. */
+static void stable_port_name(const char *port, char *out, size_t outlen)
+{
+    snprintf(out, outlen, "%s", port);
+
+    DIR *dir = opendir("/dev/serial/by-id");
+    if (dir == NULL)
+        return;
+
+    struct dirent *entry;
+    char link[PATH_MAX];
+    char target[PATH_MAX];
+    while ((entry = readdir(dir)) != NULL)
+    {
+        if (entry->d_name[0] == '.')
+            continue;
+        snprintf(link, sizeof(link), "/dev/serial/by-id/%s", entry->d_name);
+        if (realpath(link, target) != NULL && strcmp(target, port) == 0)
+        {
+            snprintf(out, outlen, "%s", link);
+            break;
+        }
+    }
+    closedir(dir);
+}
+
 int add_serial_devices_to_combo(Combo *combo)
 {
     // from libserialport examples
@@ -39,12 +66,12 @@ int add_serial_devices_to_combo(Combo *combo)
     {
         struct sp_port *port = port_list[i];
     
-        char port_name[256];
+        char port_name[PATH_MAX];
         const char *name_ptr = sp_get_port_name(port);
             
         if (name_ptr != NULL)
         {
-            snprintf(port_name, sizeof(port_name), "%s", name_ptr);
+            stable_port_name(name_ptr, port_name, sizeof(port_name));
             combo_add_elem(combo, port_name, NULL);
         }
         else
