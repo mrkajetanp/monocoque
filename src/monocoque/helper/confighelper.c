@@ -41,6 +41,12 @@ int strtoeffecttype(const char* effect, DeviceSettings* ds)
 {
     ds->is_valid = false;
 
+    if (effect == NULL)
+    {
+        slogw("no effect set");
+        return MONOCOQUE_ERROR_NONE;
+    }
+
     if (strcicmp(effect, "Engine") == 0)
     {
         ds->is_valid = true;
@@ -453,10 +459,14 @@ int getconfigtouse(const char* config_file_str, const char* car, int simexe, int
 
 int gettyre(config_setting_t* device_settings, DeviceSettings* ds) {
 
-    const char* temp;
+    const char* temp = NULL;
     int found = config_setting_lookup_string(device_settings, "tyre", &temp);
 
     ds->hapticsettings.tyre = ALLFOUR;
+    if (temp == NULL)
+    {
+        return 0;
+    }
 
     if (strcicmp(temp, "FRONTS") == 0)
     {
@@ -614,7 +624,7 @@ int devsetup(const char* device_type, const char* device_subtype, const char* co
     {
         if (device_settings != NULL)
         {
-            const char* temp;
+            const char* temp = NULL;
             int found = config_setting_lookup_string(device_settings, "subtype", &temp);
             if(temp != NULL && found > 0)
             {
@@ -681,7 +691,7 @@ int devsetup(const char* device_type, const char* device_subtype, const char* co
     {
         slogt("analysing haptic effect settings");
         ds->has_haptic_effects = true;
-        const char* effect;
+        const char* effect = NULL;
         config_setting_lookup_string(device_settings, "effect", &effect);
         strtoeffecttype(effect, ds);
         if (ds->hapticsettings.effect_type == EFFECT_TYRESLIP || ds->hapticsettings.effect_type == EFFECT_TYRELOCK || ds->hapticsettings.effect_type == EFFECT_ABSBRAKES || ds->hapticsettings.effect_type == EFFECT_SUSPENSION )
