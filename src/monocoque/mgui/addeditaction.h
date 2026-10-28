@@ -51,6 +51,17 @@ struct _add_device_t
     Edit* edit_start_led;
     Edit* edit_end_led;
 
+    // serial haptic sublayout
+    Layout* serial_haptic_sublayout;
+    Label* label_model;
+    PopUp* popup_model;
+    Label* label_ampfactor;
+    Edit* edit_ampfactor;
+    Label* label_pedal;
+    PopUp* popup_pedal;
+    Label* label_slot;
+    PopUp* popup_slot;
+
     Layout* haptic_effect_sublayout;
     Label* label_select_effect;
     Combo* combo_select_effect;
@@ -84,6 +95,7 @@ struct _add_device_t
     Cell* cell_top_selection_layout;
     Cell* cell_led_device_layout;
     Cell* cell_haptic_effect_layout;
+    Cell* cell_serial_haptic_layout;
 
     uint32_t type;
     Label *label;

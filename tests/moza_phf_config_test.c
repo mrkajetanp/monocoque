@@ -325,6 +325,13 @@ static void test_nested(const char* tmpdir)
     int n2 = load_nested(path, ds2);
     verify_nested("nested, re-parsed after save", ds2, n2);
 
+    /* Setting the slot back to auto drops the saved override. */
+    ds[1].serialdevsettings.slot = -1;
+    save_device_config(cfg, path, 0, 1, &ds[1]);
+    fx = config_setting_get_member(config_setting_get_elem(test_devices(cfg), 0), "effects");
+    check_true("auto slot removes the slot key",
+               fx != NULL && config_setting_get_member(config_setting_get_elem(fx, 1), "slot") == NULL);
+
     /* Adding a device appends a new block past the last effect. */
     save_device_config(cfg, path, 0, 5, &ds[3]);
     check_int("append adds a block", 4, config_setting_length(test_devices(cfg)));

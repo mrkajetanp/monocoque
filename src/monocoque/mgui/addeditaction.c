@@ -74,6 +74,26 @@ static void update_device_data_from_controls(AddDeviceData* data)
         free(data->ds->dev);
         data->ds->dev = replacement;
     }
+    if(data->dev_action == DEVICE_ACTION_ADD && data->ds->dev_subtype == SIMDEVTYPE_SERIALHAPTIC)
+    {
+        data->ds->dev_subsubtype = popup_get_selected(data->popup_model) == 1
+            ? SIMDEVSUBTYPE_MOZA_PHF : SIMDEVSUBTYPE_UNKNOWN;
+    }
+    if(data->ds->dev_subtype == SIMDEVTYPE_SERIALHAPTIC)
+    {
+        char *end = NULL;
+        const char_t *text = edit_get_text(data->edit_ampfactor);
+        double ampfactor = strtod(text, &end);
+        if(end != text && ampfactor > 0)
+        {
+            data->ds->serialdevsettings.ampfactor = ampfactor;
+        }
+        if(data->ds->dev_subsubtype == SIMDEVSUBTYPE_MOZA_PHF)
+        {
+            data->ds->serialdevsettings.pedal = popup_get_selected(data->popup_pedal) + 1;
+            data->ds->serialdevsettings.slot = (int8_t)popup_get_selected(data->popup_slot) - 1;
+        }
+    }
     data->ds->hapticsettings.tyre = combo_get_selected(data->combo_select_tyre);
     data->ds->hapticsettings.effect_type = combo_get_selected(data->combo_select_effect);
     data->ds->hapticsettings.modulation = combo_get_selected(data->combo_select_modulation);
@@ -236,6 +256,78 @@ static void addHapticDeviceLayout(AddDeviceData* data)
 
 }
 
+/* Pedal and slot exist only on the PHF. */
+static void show_phf_settings(AddDeviceData *data)
+{
+    bool_t phf = popup_get_selected(data->popup_model) == 1;
+    for (uint32_t col = 4; col < 8; col++)
+    {
+        cell_visible(layout_cell(data->serial_haptic_sublayout, col, 0), phf);
+    }
+}
+
+static void i_OnModelSelect(AddDeviceData *data, Event *e)
+{
+    unref(e);
+    show_phf_settings(data);
+    panel_update(data->panel);
+}
+
+static void addSerialHapticLayout(AddDeviceData* data)
+{
+    struct _add_device_t* subwindow = data;
+    subwindow->serial_haptic_sublayout = layout_create(8, 1);
+
+    subwindow->label_model = label_create();
+    subwindow->popup_model = popup_create();
+    label_text(subwindow->label_model, "Model:");
+    popup_add_elem(subwindow->popup_model, "Arduino", NULL);
+    popup_add_elem(subwindow->popup_model, "MOZA PHF", NULL);
+    popup_selected(subwindow->popup_model, data->ds->dev_subsubtype == SIMDEVSUBTYPE_MOZA_PHF ? 1 : 0);
+    popup_OnSelect(subwindow->popup_model, listener(data, i_OnModelSelect, AddDeviceData));
+
+    char ampfactor[32];
+    snprintf(ampfactor, sizeof(ampfactor), "%.2f", data->ds->serialdevsettings.ampfactor);
+    subwindow->label_ampfactor = label_create();
+    subwindow->edit_ampfactor = edit_create();
+    label_text(subwindow->label_ampfactor, "Amp factor:");
+    edit_text(subwindow->edit_ampfactor, ampfactor);
+
+    /* Pedal numbers run 1-3, so the popup index is pedal - 1; slot -1 is
+     * auto, so its index is slot + 1. */
+    subwindow->label_pedal = label_create();
+    subwindow->popup_pedal = popup_create();
+    label_text(subwindow->label_pedal, "Pedal:");
+    popup_add_elem(subwindow->popup_pedal, "Throttle", NULL);
+    popup_add_elem(subwindow->popup_pedal, "Brake", NULL);
+    popup_add_elem(subwindow->popup_pedal, "Clutch", NULL);
+    uint8_t pedal = data->ds->serialdevsettings.pedal;
+    popup_selected(subwindow->popup_pedal, pedal >= 1 && pedal <= 3 ? pedal - 1 : 1);
+
+    subwindow->label_slot = label_create();
+    subwindow->popup_slot = popup_create();
+    label_text(subwindow->label_slot, "Slot:");
+    popup_add_elem(subwindow->popup_slot, "Auto", NULL);
+    for (int slot = 0; slot <= 8; slot++)
+    {
+        char text[4];
+        snprintf(text, sizeof(text), "%d", slot);
+        popup_add_elem(subwindow->popup_slot, text, NULL);
+    }
+    int8_t slot = data->ds->serialdevsettings.slot;
+    popup_selected(subwindow->popup_slot, slot >= 0 && slot <= 8 ? (uint32_t)slot + 1 : 0);
+
+    layout_label(subwindow->serial_haptic_sublayout, subwindow->label_model, 0, 0);
+    layout_popup(subwindow->serial_haptic_sublayout, subwindow->popup_model, 1, 0);
+    layout_label(subwindow->serial_haptic_sublayout, subwindow->label_ampfactor, 2, 0);
+    layout_edit(subwindow->serial_haptic_sublayout, subwindow->edit_ampfactor, 3, 0);
+    layout_label(subwindow->serial_haptic_sublayout, subwindow->label_pedal, 4, 0);
+    layout_popup(subwindow->serial_haptic_sublayout, subwindow->popup_pedal, 5, 0);
+    layout_label(subwindow->serial_haptic_sublayout, subwindow->label_slot, 6, 0);
+    layout_popup(subwindow->serial_haptic_sublayout, subwindow->popup_slot, 7, 0);
+    show_phf_settings(data);
+}
+
 static void addSerialDeviceLayout(AddDeviceData* data)
 {
     struct _add_device_t* subwindow = data;
@@ -386,8 +478,13 @@ static void show_subtype_settings(AddDeviceData *data)
     data->ds->has_led_effects = false;
     data->ds->has_haptic_effects = false;
 
+    uint32_t class_selected = combo_get_selected(data->combo_select_device_class);
+    const char_t *device_class = combo_get_text(data->combo_select_device_class, class_selected);
     uint32_t selected = combo_get_selected(data->combo_select_device_subtype);
     const char_t *text = combo_get_text(data->combo_select_device_subtype, selected);
+
+    cell_visible(data->cell_serial_haptic_layout, device_class != NULL && strcicmp(device_class, "SERIAL") == 0
+        && text != NULL && strcicmp(text, "HAPTIC") == 0);
 
     if (text != NULL && strcicmp(text, "SIMLED") == 0)
     {
@@ -438,6 +535,7 @@ static void i_OnDeviceClassSelect(AddDeviceData *data, Event *e)
 
     panel_visible_layout(data->device_specific_panel, 0);
     cell_visible(data->cell_led_device_layout, false);
+    cell_visible(data->cell_serial_haptic_layout, false);
     cell_visible(data->cell_haptic_effect_layout, false);
     panel_update(data->device_specific_panel);
     combo_clear(data->combo_select_device);
@@ -538,6 +636,7 @@ static Layout *i_modal_layout(AddDeviceData *data, App* app, MonocoqueSettings* 
     panel_visible_layout(data->device_specific_panel, 0);
 
     addLedDeviceLayout(data);
+    addSerialHapticLayout(data);
     addHapticDeviceLayout(data);
 
 
@@ -556,12 +655,15 @@ static Layout *i_modal_layout(AddDeviceData *data, App* app, MonocoqueSettings* 
     layout_layout(subwindow->main_outer_layout, subwindow->general_settings_layout, 0, 1);
     layout_panel(subwindow->main_outer_layout, subwindow->device_specific_panel, 0, 2);
     layout_layout(subwindow->main_outer_layout, subwindow->led_device_sublayout, 0, 3);
-    layout_layout(subwindow->main_outer_layout, subwindow->haptic_effect_sublayout, 0, 4);
+    layout_layout(subwindow->main_outer_layout, subwindow->serial_haptic_sublayout, 0, 4);
+    layout_layout(subwindow->main_outer_layout, subwindow->haptic_effect_sublayout, 0, 5);
     layout_layout(subwindow->main_outer_layout, subwindow->add_save_test_layout, 0, 7);
 
     subwindow->cell_led_device_layout = layout_cell(subwindow->main_outer_layout, 0, 3);
-    subwindow->cell_haptic_effect_layout = layout_cell(subwindow->main_outer_layout, 0, 4);
+    subwindow->cell_serial_haptic_layout = layout_cell(subwindow->main_outer_layout, 0, 4);
+    subwindow->cell_haptic_effect_layout = layout_cell(subwindow->main_outer_layout, 0, 5);
     cell_visible(subwindow->cell_led_device_layout, false);
+    cell_visible(subwindow->cell_serial_haptic_layout, false);
     cell_visible(subwindow->cell_haptic_effect_layout, false);
     
 
@@ -623,6 +725,11 @@ static Layout *i_modal_layout(AddDeviceData *data, App* app, MonocoqueSettings* 
         cell_visible(data->cell_led_device_layout, true);
     }
     cell_visible(data->cell_haptic_effect_layout, data->ds->has_haptic_effects);
+    if(data->ds->dev_subtype == SIMDEVTYPE_SERIALHAPTIC)
+    {
+        cell_visible(data->cell_serial_haptic_layout, true);
+        cell_enabled(layout_cell(subwindow->serial_haptic_sublayout, 1, 0), false);
+    }
     
     combo_selected(subwindow->combo_select_device_class, 0);
     return subwindow->main_outer_layout;
@@ -643,6 +750,8 @@ Panel *adddevice_window(Window *parent, App* app, MonocoqueSettings* ms, enum de
     /* Fields device_settings_new() leaves at 0; use the parser's defaults. */
     data->ds->serialdevsettings.ampfactor = 1.0;
     data->ds->serialdevsettings.fanpower = 0.6;
+    data->ds->serialdevsettings.pedal = 2;
+    data->ds->serialdevsettings.slot = -1;
     data->ms = ms;
     data->apppointer = app;
     if(dev_action == DEVICE_ACTION_EDIT)

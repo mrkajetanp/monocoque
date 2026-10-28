@@ -1570,6 +1570,8 @@ int save_device_config(config_t *cfg, const char* configfile, int confignum, int
 
                 if (ss->slot >= 0 && ss->slot <= 8)
                     set_int(effect_entry, "slot", ss->slot);
+                else
+                    config_setting_remove(effect_entry, "slot");
             }
 
             break;
