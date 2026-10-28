@@ -537,6 +537,111 @@ static int load_device_specific_config(const char* config_file, DeviceSettings* 
     return 0;
 }
 
+/* A MozaPHF block may list its effects in a child `effects` list rather than
+ * repeating the block per effect. Each child is a device of its own, so a
+ * devicenum counts effects, not blocks. */
+static config_setting_t* device_effects(const config_setting_t* entry)
+{
+    const char* subtype = NULL;
+    config_setting_t* effects = config_setting_get_member(entry, "effects");
+
+    if (effects == NULL || !config_setting_is_list(effects))
+        return NULL;
+    if (!config_setting_lookup_string(entry, "subtype", &subtype) || strcicmp(subtype, "MozaPHF") != 0)
+        return NULL;
+    return effects;
+}
+
+static int device_effect_count(const config_setting_t* entry)
+{
+    config_setting_t* effects = device_effects(entry);
+    return effects == NULL ? 1 : config_setting_length(effects);
+}
+
+int config_device_count(const config_setting_t* devices)
+{
+    int count = 0;
+    if (devices == NULL)
+        return 0;
+    for (int i = 0; i < config_setting_length(devices); i++)
+        count += device_effect_count(config_setting_get_elem(devices, i));
+    return count;
+}
+
+int config_device_locate(const config_setting_t* devices, int devicenum, int* block, int* effect)
+{
+    if (devices == NULL || devicenum < 0)
+        return 0;
+    for (int i = 0; i < config_setting_length(devices); i++)
+    {
+        config_setting_t* entry = config_setting_get_elem(devices, i);
+        int n = device_effect_count(entry);
+        if (devicenum < n)
+        {
+            *block = i;
+            *effect = device_effects(entry) == NULL ? -1 : devicenum;
+            return 1;
+        }
+        devicenum -= n;
+    }
+    return 0;
+}
+
+static void copy_scalars(config_setting_t* dst, const config_setting_t* src)
+{
+    for (int i = 0; i < config_setting_length(src); i++)
+    {
+        config_setting_t* s = config_setting_get_elem(src, i);
+        const char* name = config_setting_name(s);
+        int type = config_setting_type(s);
+
+        if (name == NULL || !config_setting_is_scalar(s))
+            continue;
+        config_setting_remove(dst, name);
+        config_setting_t* d = config_setting_add(dst, name, type);
+        if (d == NULL)
+            continue;
+        switch (type)
+        {
+            case CONFIG_TYPE_INT:
+                config_setting_set_int(d, config_setting_get_int(s));
+                break;
+            case CONFIG_TYPE_INT64:
+                config_setting_set_int64(d, config_setting_get_int64(s));
+                break;
+            case CONFIG_TYPE_FLOAT:
+                config_setting_set_float(d, config_setting_get_float(s));
+                break;
+            case CONFIG_TYPE_STRING:
+                config_setting_set_string(d, config_setting_get_string(s));
+                break;
+            case CONFIG_TYPE_BOOL:
+                config_setting_set_bool(d, config_setting_get_bool(s));
+                break;
+        }
+    }
+}
+
+/* The settings for one device: its block, or for an effect the child's keys
+ * over the block's, merged into scratch. */
+static config_setting_t* config_device_settings(config_setting_t* devices, int devicenum, config_t* scratch)
+{
+    int block, effect;
+    if (!config_device_locate(devices, devicenum, &block, &effect))
+        return NULL;
+
+    config_setting_t* entry = config_setting_get_elem(devices, block);
+    if (effect < 0)
+        return entry;
+
+    config_setting_t* merged = config_setting_add(config_root_setting(scratch), "device", CONFIG_TYPE_GROUP);
+    if (merged == NULL)
+        return NULL;
+    copy_scalars(merged, entry);
+    copy_scalars(merged, config_setting_get_elem(device_effects(entry), effect));
+    return merged;
+}
+
 int configcheck(const char* config_file_str, int confignum, int* devices)
 {
     slogt("ui config check");
@@ -553,7 +658,17 @@ int configcheck(const char* config_file_str, int confignum, int* devices)
     slogt("selected num %i", confignum);
     config_setting_t* config_devices = NULL;
     config_devices = config_setting_lookup(selectedconfig, "devices");
-    *devices = config_setting_length(config_devices);
+    *devices = config_device_count(config_devices);
+    for (int i = 0; i < config_setting_length(config_devices); i++)
+    {
+        config_setting_t* entry = config_setting_get_elem(config_devices, i);
+        if (config_setting_get_member(entry, "effects") == NULL)
+            continue;
+        if (device_effects(entry) == NULL)
+            slogw("device %i: an effects list is only supported on MozaPHF devices, ignoring it", i);
+        else if (device_effect_count(entry) == 0)
+            slogw("device %i: effects list is empty", i);
+    }
     config_destroy(&cfg);
     return 0;
     //return cfg;
@@ -888,7 +1003,16 @@ int uiloadconfig(const char* config_file_str, int confignum, int configureddevic
             error = MONOCOQUE_ERROR_NONE;
             DeviceSettings settings = {0};
 
-            config_setting_t* config_device = config_setting_get_elem(config_devices, i);
+            config_t scratch;
+            config_init(&scratch);
+            config_setting_t* config_device = config_device_settings(config_devices, i, &scratch);
+            if (config_device == NULL)
+            {
+                config_destroy(&scratch);
+                ds[i] = settings;
+                i++;
+                continue;
+            }
             const char* device_type = NULL;
             const char* device_subtype = NULL;
             const char* device_config_file = NULL;
@@ -915,6 +1039,7 @@ int uiloadconfig(const char* config_file_str, int confignum, int configureddevic
             {
                 numdevices++;
             }
+            config_destroy(&scratch);
             ds[i] = settings;
 
             i++;
@@ -1026,7 +1151,7 @@ int getsingledevice(const char* config_file_str, int confignum, int devicenum, M
         config_setting_t* selectedconfig = config_setting_get_elem(config, confignum);
         config_setting_t* config_devices = NULL;
         config_devices = config_setting_lookup(selectedconfig, "devices");
-        int num_devices = config_setting_length(config_devices);
+        int num_devices = config_device_count(config_devices);
 
         int i = 0;
 
@@ -1040,7 +1165,14 @@ int getsingledevice(const char* config_file_str, int confignum, int devicenum, M
             }
             error = MONOCOQUE_ERROR_NONE;
 
-            config_setting_t* config_device = config_setting_get_elem(config_devices, i);
+            config_t scratch;
+            config_init(&scratch);
+            config_setting_t* config_device = config_device_settings(config_devices, i, &scratch);
+            if (config_device == NULL)
+            {
+                config_destroy(&scratch);
+                break;
+            }
             const char* device_type = NULL;
             const char* device_subtype = NULL;
             const char* device_config_file = NULL;
@@ -1067,6 +1199,7 @@ int getsingledevice(const char* config_file_str, int confignum, int devicenum, M
             {
                 numdevices++;
             }
+            config_destroy(&scratch);
 
 
             i++;
@@ -1221,10 +1354,18 @@ int delete_device_config(config_t *cfg, const char *configfile, int confignum, i
     if (devices == NULL)
         return -1;
 
-    if (devicenum < 0 || devicenum >= config_setting_length(devices))
+    int block, effect;
+    if (!config_device_locate(devices, devicenum, &block, &effect))
         return -1;
 
-    if (!config_setting_remove_elem(devices, devicenum))
+    /* Deleting a block's last effect deletes the block. */
+    config_setting_t *effects = device_effects(config_setting_get_elem(devices, block));
+    if (effect >= 0 && config_setting_length(effects) > 1)
+    {
+        if (!config_setting_remove_elem(effects, effect))
+            return -1;
+    }
+    else if (!config_setting_remove_elem(devices, block))
         return -1;
 
     if (!config_write_file(cfg, configfile))
@@ -1340,12 +1481,18 @@ static const char *tyre_to_string(MonocoqueTyreIdentifier tyre)
     }
 }
 
+static config_setting_t *key_home(config_setting_t *block, config_setting_t *child, const char *name)
+{
+    return config_setting_get_member(child, name) != NULL ? child : block;
+}
+
 int save_device_config(config_t *cfg, const char* configfile, int confignum, int devicenum, const DeviceSettings *ds)
 {
     config_setting_t *configs;
     config_setting_t *config_entry;
     config_setting_t *devices;
     config_setting_t *device_entry;
+    config_setting_t *effect_entry;
 
     if (cfg == NULL || ds == NULL)
         return 0;
@@ -1363,31 +1510,37 @@ int save_device_config(config_t *cfg, const char* configfile, int confignum, int
     if (devices == NULL)
         return 0;
 
-    device_entry = config_setting_get_elem(devices, devicenum);
-    if (device_entry == NULL)
+    /* For an effect in an effects list, effect keys go to the child and
+     * device keys to the block, unless the child overrides them. */
+    int block, effect;
+    if (config_device_locate(devices, devicenum, &block, &effect))
     {
-        device_entry = config_setting_add(devices, NULL, CONFIG_TYPE_GROUP);
-
-        if (device_entry == NULL)
-            return 0;
-
-        if (config_setting_index(device_entry) != devicenum)
-            return 0;
+        device_entry = config_setting_get_elem(devices, block);
+        effect_entry = effect < 0 ? device_entry
+            : config_setting_get_elem(device_effects(device_entry), effect);
     }
-    if (device_entry == NULL)
+    else
+    {
+        if (devicenum != config_device_count(devices))
+            return 0;
+
+        device_entry = config_setting_add(devices, NULL, CONFIG_TYPE_GROUP);
+        effect_entry = device_entry;
+    }
+    if (device_entry == NULL || effect_entry == NULL)
         return 0;
 
-    set_string(device_entry, "device", device_type_to_string(ds->dev_type));
+    set_string(key_home(device_entry, effect_entry, "device"), "device", device_type_to_string(ds->dev_type));
     
-    set_int(device_entry, "fps", ds->fps);
+    set_int(key_home(device_entry, effect_entry, "fps"), "fps", ds->fps);
 
     if (ds->specific_config_file != NULL)
     {
-        set_string(device_entry, "config", ds->specific_config_file);
+        set_string(key_home(device_entry, effect_entry, "config"), "config", ds->specific_config_file);
     }
     if (ds->dev != NULL)
     {
-        set_string(device_entry, "devid", ds->dev);
+        set_string(key_home(device_entry, effect_entry, "devid"), "devid", ds->dev);
     }
 
     switch (ds->dev_type)
@@ -1395,15 +1548,15 @@ int save_device_config(config_t *cfg, const char* configfile, int confignum, int
 
         case SIMDEV_SERIAL:
         {
-            set_string(device_entry, "type", device_subtype_to_string(ds->dev_subtype));
+            set_string(key_home(device_entry, effect_entry, "type"), "type", device_subtype_to_string(ds->dev_subtype));
 
             const SerialDeviceSettings *ss = &ds->serialdevsettings;
 
-            set_int(device_entry, "baud", ss->baud);
+            set_int(key_home(device_entry, effect_entry, "baud"), "baud", ss->baud);
 
-            set_float(device_entry, "ampfactor", ss->ampfactor);
+            set_float(effect_entry, "ampfactor", ss->ampfactor);
 
-            set_float(device_entry, "fanpower", ss->fanpower);
+            set_float(key_home(device_entry, effect_entry, "fanpower"), "fanpower", ss->fanpower);
 
             /* MozaPHF specific: write subtype, pedal and slot */
             if (ds->dev_subsubtype == SIMDEVSUBTYPE_MOZA_PHF)
@@ -1413,10 +1566,10 @@ int save_device_config(config_t *cfg, const char* configfile, int confignum, int
                 const char *pedal_str = "Brake";
                 if (ss->pedal == 1) pedal_str = "Throttle";
                 else if (ss->pedal == 3) pedal_str = "Clutch";
-                set_string(device_entry, "pedal", pedal_str);
+                set_string(effect_entry, "pedal", pedal_str);
 
                 if (ss->slot >= 0 && ss->slot <= 8)
-                    set_int(device_entry, "slot", ss->slot);
+                    set_int(effect_entry, "slot", ss->slot);
             }
 
             break;
@@ -1454,23 +1607,23 @@ int save_device_config(config_t *cfg, const char* configfile, int confignum, int
         slogt("Saving haptic effect settings");
         const HapticEffectSettings *hs = &ds->hapticsettings;
 
-        set_int(device_entry, "frequency", hs->frequency);
+        set_int(effect_entry, "frequency", hs->frequency);
 
-        set_int(device_entry, "amplitude", hs->amplitude);
+        set_int(effect_entry, "amplitude", hs->amplitude);
 
-        set_int(device_entry, "frequencyMax", hs->frequencyMax);
+        set_int(effect_entry, "frequencyMax", hs->frequencyMax);
 
-        set_int(device_entry, "amplitudeMax", hs->amplitudeMax);
+        set_int(effect_entry, "amplitudeMax", hs->amplitudeMax);
 
-        set_float(device_entry, "threshold", hs->threshold);
+        set_float(effect_entry, "threshold", hs->threshold);
 
-        set_float(device_entry, "duration", hs->duration);
+        set_float(effect_entry, "duration", hs->duration);
 
-        set_string(device_entry, "effect", haptic_effect_to_string(hs->effect_type));
+        set_string(effect_entry, "effect", haptic_effect_to_string(hs->effect_type));
 
-        set_string(device_entry, "tyre", tyre_to_string(hs->tyre));
+        set_string(effect_entry, "tyre", tyre_to_string(hs->tyre));
 
-        set_string(device_entry, "modulation", modulation_to_string(hs->modulation));
+        set_string(effect_entry, "modulation", modulation_to_string(hs->modulation));
     }
 
     if(ds->has_led_effects == true)

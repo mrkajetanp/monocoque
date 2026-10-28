@@ -279,6 +279,10 @@ void close_monocoque_config(config_t *cfg);
 int delete_device_config(config_t *cfg, const char *configfile, int confignum, int devicenum);
 int save_device_config(config_t *cfg, const char* configfile, int confignum, int devicenum, const DeviceSettings *ds);
 int configcheck(const char* config_file_str, int confignum, int* devices);
+/* devicenum counts one per effect of a block with an effects list. locate
+ * sets effect to the child index, or -1 for a block without one. */
+int config_device_count(const config_setting_t* devices);
+int config_device_locate(const config_setting_t* devices, int devicenum, int* block, int* effect);
 
 int uiloadconfig(const char* config_file_str, int confignum, int configureddevices, MonocoqueSettings* ms, DeviceSettings* ds);
 

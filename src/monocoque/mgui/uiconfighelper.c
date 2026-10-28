@@ -212,11 +212,14 @@ void populate_device_list(ListBox *listbox, config_t* cfg, int config_force)
         return;
     }
 
-    count = config_setting_length(config_devices);
+    count = config_device_count(config_devices);
 
     for (int i = 0; i < count; i++)
     {
-        config_setting_t *dev = config_setting_get_elem(config_devices, i);
+        int block, fxnum;
+        if (!config_device_locate(config_devices, i, &block, &fxnum))
+            break;
+        config_setting_t *dev = config_setting_get_elem(config_devices, block);
 
         const char *device = "";
         const char *type = "";
@@ -235,6 +238,18 @@ void populate_device_list(ListBox *listbox, config_t* cfg, int config_force)
 
             snprintf(text, sizeof(text), "%s - %s - %s",
                      device, effect, tyre);
+        }
+        else if (fxnum >= 0)
+        {
+            config_setting_t *fx = config_setting_get_elem(config_setting_get_member(dev, "effects"), fxnum);
+            const char *pedal = "Brake";
+            config_setting_lookup_string(dev, "subtype", &subtype);
+            config_setting_lookup_string(fx, "effect", &effect);
+            config_setting_lookup_string(dev, "pedal", &pedal);
+            config_setting_lookup_string(fx, "pedal", &pedal);
+
+            snprintf(text, sizeof(text), "%s - %s - %s %s",
+                     device, subtype, effect, pedal);
         }
         else
         {
