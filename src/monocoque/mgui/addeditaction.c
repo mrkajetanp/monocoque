@@ -640,6 +640,9 @@ Panel *adddevice_window(Window *parent, App* app, MonocoqueSettings* ms, enum de
     data->confignum = confignum;
     data->dev_action = dev_action;
     data->ds = device_settings_new();
+    /* Fields device_settings_new() leaves at 0; use the parser's defaults. */
+    data->ds->serialdevsettings.ampfactor = 1.0;
+    data->ds->serialdevsettings.fanpower = 0.6;
     data->ms = ms;
     data->apppointer = app;
     if(dev_action == DEVICE_ACTION_EDIT)
